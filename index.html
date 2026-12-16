@@ -314,6 +314,12 @@
     .cfilters select{width:100%;max-width:none !important}
     .cfilters label:first-child,.cfilters .collq,.cfilters .status{grid-column:1/-1}
     .cfilters .collq{width:100% !important}
+    /* filtros recolhíveis no celular: fechado mostra só a busca */
+    .ftoggle{display:flex !important;width:100%;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;padding:10px 12px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--txt);font-size:14px;font-weight:600;cursor:pointer}
+    .ftoggle .fcount{font-weight:400;font-size:12px;color:var(--muted)}
+    .ftoggle .fbadge{background:var(--accent);color:var(--ink);border-radius:10px;padding:1px 7px;font-size:11px;margin-left:6px}
+    .cfilters.fclosed > :not(.collq){display:none !important}
+    .msort.fclosed,.vhwrap.fclosed{display:none !important}
     .only-m{display:inline}
     .msort{display:flex;gap:8px;align-items:flex-end;margin-top:14px}
     .msort label{flex:1;display:flex;flex-direction:column;gap:3px;font-size:12px}
@@ -1655,8 +1661,11 @@ function renderColl() {
     return { r, u, ub, tb, b };
   }).sort(collComparator());
   const oldest = all.reduce((m, r) => !m || (r.price_updated_at && r.price_updated_at < m) ? r.price_updated_at : m, null);
+  const nAct = [collSet, collLang, collRarity, collColor].filter(Boolean).length + (collBasis !== 'best' ? 1 : 0);
+  const fc = collFOpen ? '' : ' fclosed';
   out.innerHTML = `
-    <div class="row cfilters" style="margin-top:0">
+    <button class="ftoggle only-m" id="collFToggle" aria-expanded="${collFOpen}"><span>${collFOpen ? '▾' : '▸'} Filtros e opções${nAct ? `<span class="fbadge">${nAct}</span>` : ''}</span><span class="fcount">${collFOpen ? 'recolher' : 'mostrar'}</span></button>
+    <div class="row cfilters${fc}" style="margin-top:0">
       <label class="muted">Base de preço:
         <select id="collBasis"><option value="best" ${cur === 'best' ? 'selected' : ''}>${isPk ? 'Melhor disponível (TCGplayer → Cardmarket)' : 'Melhor disponível (CardTrader no idioma → TCGplayer)'}</option><option value="usd" ${cur === 'usd' ? 'selected' : ''}>USD · TCGplayer</option><option value="eur" ${cur === 'eur' ? 'selected' : ''}>EUR · Cardmarket</option></select>
       </label>
@@ -1680,12 +1689,12 @@ function renderColl() {
     </div>
     <div class="total">${fBRL(total)} <small>${collRarity || collColor || collQuery || collSet || collLang ? 'filtrado · ' : ''}${count} cartas · ${view.length} itens · ${cur === 'best' ? (isPk ? 'preços TCGplayer/Cardmarket' : `${ctCount} com preço do CardTrader`) : `${fo(totalOrig)} na base ${cur.toUpperCase()}`}</small></div>
     ${cur === 'best' && !isPk && !all.some(r => r.ct_updated_at) ? `<div class="hint" style="margin-top:6px">Preços por idioma (CardTrader) ainda não carregados. Clique em <b>Atualizar preços</b>${ctState === 'missing' ? ' — <span style="color:var(--bad)">falta configurar o token do CardTrader no Supabase</span>' : ''}.</div>` : ''}
-    <div class="panel2" style="padding:${vhOpen ? '12px 14px' : '8px 14px'}">
+    <div class="panel2 vhwrap${fc}" style="padding:${vhOpen ? '12px 14px' : '8px 14px'}">
       <button class="vhtoggle" id="vhToggle" aria-expanded="${vhOpen}"><span class="chev">${vhOpen ? '▾' : '▸'}</span> Valor da coleção ao longo do tempo <span class="muted" style="text-transform:none;font-weight:400;letter-spacing:0">(todos os jogos)</span>${!vhOpen && valueHist && valueHist.length ? ` <span class="muted" style="text-transform:none;font-weight:400;letter-spacing:0">· ${valueHist.length} dia(s) registrados</span>` : ''}</button>
       ${vhOpen ? `<div id="vhBox" style="margin-top:8px">${valueHistHtml()}</div>` : ''}
     </div>
     ${noPrice ? `<div class="warn">${noPrice} item(ns) sem preço nessa base.</div>` : ''}
-    <div class="only-m msort"><label class="muted">Ordenar por
+    <div class="only-m msort${fc}"><label class="muted">Ordenar por
       <select id="collSortM">${COLL_COLS.map(c => `<option value="${c.key}" ${collSort.key === c.key ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>
       <button class="ghost" id="collDirM" title="Inverter ordem">${collSort.dir > 0 ? '▲ crescente' : '▼ decrescente'}</button></div>
     <table class="ctable">
@@ -1703,6 +1712,7 @@ function renderColl() {
         <td class="c-unit num muted" style="white-space:nowrap">${cur === 'best' ? (u || '—') + srcTag(b) : fo(u)}</td><td class="c-unitbrl num"><span class="only-m muted">unit. </span>${fBRL(ub)}</td><td class="c-total num brl">${fBRL(tb)}</td>
         <td class="c-rm"><button class="link" data-rm="${r.id}">remover</button></td></tr>`).join('')}
     </table>`;
+  $('#collFToggle').onclick = () => { collFOpen = !collFOpen; try { localStorage.setItem('magic.collFOpen', collFOpen ? '1' : '0'); } catch {} renderColl(); };
   $('#collBasis').onchange = e => { collBasis = e.target.value; renderColl(); };
   $('#collSortM').onchange = e => { collSort = { key: e.target.value, dir: ['name', 'lang', 'set'].includes(e.target.value) ? 1 : -1 }; renderColl(); };
   $('#collDirM').onclick = () => { collSort.dir *= -1; renderColl(); };
@@ -1791,6 +1801,7 @@ async function saveValueToday() {
     { onConflict: 'user_id,captured_on' });
 }
 let valueHist = null;
+let collFOpen = (() => { try { return localStorage.getItem('magic.collFOpen') === '1'; } catch { return false; } })();
 let vhOpen = (() => { try { return localStorage.getItem('magic.vhOpen') === '1'; } catch { return false; } })();
 async function loadValueHistory() {
   if (!db || !user) return;
@@ -2439,7 +2450,7 @@ function renderPhotos() {
 const confirmDel = b => b.status === 'done' || b.status === 'error' || window.confirm('Excluir esta foto? As cartas ainda não cadastradas dela serão perdidas.');
 
 /* ================= Versão do app: avisa quando há versão nova publicada ================= */
-const APP_VERSION = '2026-12-16.1';
+const APP_VERSION = '2026-12-16.2';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text();
