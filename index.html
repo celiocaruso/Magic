@@ -322,6 +322,7 @@
     .vhwrap.fclosed,.msort.sclosed{display:none !important}
     .mtoggles{display:flex !important;gap:8px;margin:0 0 8px}
     .mtoggles .ftoggle{flex:1;min-width:0;margin:0}
+    .mtoggles .ftoggle > span:first-child{white-space:nowrap;flex-shrink:0}
     .mtoggles .ftoggle .fcount{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
     .only-m{display:inline}
     .msort{display:flex;gap:8px;align-items:flex-end;margin:0 0 10px}
@@ -2458,7 +2459,7 @@ function renderPhotos() {
 const confirmDel = b => b.status === 'done' || b.status === 'error' || window.confirm('Excluir esta foto? As cartas ainda não cadastradas dela serão perdidas.');
 
 /* ================= Versão do app: avisa quando há versão nova publicada ================= */
-const APP_VERSION = '2026-12-16.4';
+const APP_VERSION = '2026-12-16.5';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text();
