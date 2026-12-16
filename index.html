@@ -197,6 +197,11 @@
   /* modal */
   .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:50}
   .modal.open{display:flex}
+  .pform{display:flex;flex-direction:column;gap:10px}
+  .pform label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);flex:1;min-width:0}
+  .pform input,.pform select{width:100%;box-sizing:border-box}
+  .pf2{display:flex;gap:10px}
+  .ulink{background:none;border:0;color:var(--txt);cursor:pointer;padding:0;font:inherit;text-decoration:underline dotted;text-underline-offset:3px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .modal .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;width:min(380px,92vw)}
   .modal h3{margin:0 0 6px}
   .modal input{width:100%;margin-top:10px;padding:10px 12px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--txt);font-size:15px}
@@ -482,6 +487,32 @@
     </div>
   </div>
 </div>
+<div class="modal" id="profModal">
+  <div class="box" style="width:min(460px,94vw);max-height:92vh;overflow:auto">
+    <h3>Meu perfil</h3>
+    <p class="hint" id="profEmail"></p>
+    <div class="pform">
+      <label>Nome<input id="pfName" autocomplete="name" placeholder="seu nome"></label>
+      <label>Como prefere ser chamado<input id="pfNick" autocomplete="nickname" placeholder="apelido (opcional)"></label>
+      <label>WhatsApp<input id="pfPhone" type="tel" autocomplete="tel" placeholder="(11) 99999-9999"></label>
+      <div class="pf2"><label>Cidade<input id="pfCity" autocomplete="address-level2"></label>
+        <label style="max-width:90px">UF<select id="pfUf"><option value=""></option><option>AC</option><option>AL</option><option>AP</option><option>AM</option><option>BA</option><option>CE</option><option>DF</option><option>ES</option><option>GO</option><option>MA</option><option>MT</option><option>MS</option><option>MG</option><option>PA</option><option>PB</option><option>PR</option><option>PE</option><option>PI</option><option>RJ</option><option>RN</option><option>RS</option><option>RO</option><option>RR</option><option>SC</option><option>SP</option><option>SE</option><option>TO</option></select></label></div>
+      <label>Você é<select id="pfRole"><option value="">—</option><option value="colecionador">Colecionador</option><option value="jogador">Jogador</option><option value="lojista">Lojista</option></select></label>
+      <label id="pfStoreL">Nome da loja<input id="pfStore" placeholder="nome da sua loja"></label>
+      <label>Instagram<input id="pfInsta" placeholder="@usuario"></label>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><span class="status" id="profMsg" style="margin-right:auto"></span><button class="primary" id="profSave">Salvar perfil</button></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0 12px">
+    <h4 style="margin:0 0 8px">Alterar senha</h4>
+    <div class="pform">
+      <label>Nova senha<input id="pfPw1" type="password" autocomplete="new-password" placeholder="mín. 6 caracteres"></label>
+      <label>Confirme a nova senha<input id="pfPw2" type="password" autocomplete="new-password"></label>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><span class="status" id="pwMsg" style="margin-right:auto"></span><button class="ghost" id="pwSave">Alterar senha</button></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0 12px">
+    <div class="row" style="justify-content:space-between"><button class="link" id="profOut">Sair da conta</button><button class="ghost" id="profClose">Fechar</button></div>
+  </div>
+</div>
 <div class="modal" id="detModal" role="dialog" aria-modal="true" aria-label="Detalhes da carta">
   <div class="dbox" id="detBox"></div>
 </div>
@@ -730,13 +761,50 @@ function renderUser() {
   const b = $('#userBox');
   if (!db) { b.innerHTML = '<span class="warn" style="margin:0">Supabase indisponível</span>'; return; }
   if (user) {
-    b.innerHTML = `<span>${esc(user.email)}</span><button class="link" id="btnOut">sair</button>`;
+    const nm = user.user_metadata?.nick || user.user_metadata?.name;
+    b.innerHTML = `<button class="ulink" id="btnProf" title="Meu perfil">${esc(nm || user.email)}</button><button class="link" id="btnOut">sair</button>`;
+    $('#btnProf').onclick = openProfile;
     $('#btnOut').onclick = async () => { await db.auth.signOut(); };
   } else {
     b.innerHTML = `<button class="ghost" id="btnIn">Entrar</button>`;
     $('#btnIn').onclick = openAuth;
   }
 }
+/* ---------- Perfil do usuário (dados em user_metadata) ---------- */
+const PF = { name: 'pfName', nick: 'pfNick', phone: 'pfPhone', city: 'pfCity', uf: 'pfUf', role: 'pfRole', store: 'pfStore', instagram: 'pfInsta' };
+function openProfile() {
+  if (!user) return openAuth();
+  const m = user.user_metadata || {};
+  $('#profEmail').textContent = 'Conta: ' + user.email;
+  for (const [k, id] of Object.entries(PF)) $('#' + id).value = m[k] || '';
+  $('#pfPw1').value = $('#pfPw2').value = ''; $('#profMsg').textContent = $('#pwMsg').textContent = '';
+  $('#pfStoreL').style.display = $('#pfRole').value === 'lojista' ? '' : 'none';
+  $('#profModal').classList.add('open'); $('#pfName').focus();
+}
+$('#pfRole').onchange = () => { $('#pfStoreL').style.display = $('#pfRole').value === 'lojista' ? '' : 'none'; };
+$('#profClose').onclick = () => $('#profModal').classList.remove('open');
+$('#profOut').onclick = async () => { $('#profModal').classList.remove('open'); await db.auth.signOut(); };
+$('#profSave').onclick = async () => {
+  const data = {}; for (const [k, id] of Object.entries(PF)) data[k] = $('#' + id).value.trim();
+  if (data.instagram && !data.instagram.startsWith('@')) data.instagram = '@' + data.instagram;
+  if (data.role !== 'lojista') data.store = '';
+  const msg = $('#profMsg'); msg.style.color = ''; msg.textContent = 'salvando…'; $('#profSave').disabled = true;
+  const { data: r, error } = await db.auth.updateUser({ data });
+  $('#profSave').disabled = false;
+  if (error) { msg.style.color = 'var(--bad)'; msg.textContent = error.message; return; }
+  if (r?.user) user = r.user;
+  msg.style.color = 'var(--ok)'; msg.textContent = 'Perfil salvo.'; renderUser();
+};
+$('#pwSave').onclick = async () => {
+  const p1 = $('#pfPw1').value, p2 = $('#pfPw2').value, msg = $('#pwMsg'); msg.style.color = 'var(--bad)';
+  if (p1.length < 6) { msg.textContent = 'A senha precisa ter 6+ caracteres.'; return; }
+  if (p1 !== p2) { msg.textContent = 'As senhas não conferem.'; return; }
+  msg.style.color = ''; msg.textContent = 'alterando…'; $('#pwSave').disabled = true;
+  const { error } = await db.auth.updateUser({ password: p1 });
+  $('#pwSave').disabled = false;
+  if (error) { msg.style.color = 'var(--bad)'; msg.textContent = /different/i.test(error.message) ? 'A nova senha precisa ser diferente da atual.' : /reauth|recent/i.test(error.message) ? 'Por segurança, saia e entre de novo antes de trocar a senha.' : error.message; return; }
+  $('#pfPw1').value = $('#pfPw2').value = ''; msg.style.color = 'var(--ok)'; msg.textContent = 'Senha alterada.';
+};
 function openAuth() {
   $('#authErr').textContent = ''; setPwVisible(false); $('#authModal').classList.add('open'); $('#authEmail').focus();
 }
@@ -2491,7 +2559,7 @@ function renderPhotos() {
 const confirmDel = b => b.status === 'done' || b.status === 'error' || window.confirm('Excluir esta foto? As cartas ainda não cadastradas dela serão perdidas.');
 
 /* ================= Versão do app: avisa quando há versão nova publicada ================= */
-const APP_VERSION = '2026-12-16.6';
+const APP_VERSION = '2026-12-16.7';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text();
