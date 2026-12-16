@@ -1693,7 +1693,7 @@ function renderColl() {
       ${rows.length ? '' : '<tr><td colspan="11" class="muted" style="padding:18px 10px">Nenhuma carta encontrada com esses filtros.</td></tr>'}
       ${rows.map(({ r, u, ub, tb, b }) => `<tr>
         <td class="c-qty" style="white-space:nowrap"><button class="mini" data-id="${r.id}" data-d="-1">−</button> <input class="qty" type="number" min="0" step="1" value="${r.quantity}" data-q="${r.id}" title="Quantas você tem (0 remove)"> <button class="mini" data-id="${r.id}" data-d="1">+</button></td>
-        <td class="c-name"><span class="clickable" data-det="${r.id}" title="Ver detalhes"><img class="thumb" src="${esc(r.image_url || '')}" alt="" loading="lazy"><span class="cname">${esc(r.name)}</span></span>${r.finish !== 'nonfoil' ? ` <span class="muted">✦ ${FINISH_PT[r.finish] || esc(r.finish)}</span>` : ''}${rlHtml(r.reserved)}
+        <td class="c-name"><span class="clickable" data-det="${r.id}" title="Ver detalhes"><img class="thumb" ${gameOf(r) === 'pkm' ? pkImgAttrs([r.image_url, r.image_url && pkSwapLang(r.image_url)], r.scryfall_id.replace(/^pkm:/, '')) : `src="${esc(r.image_url || '')}"`} alt="" loading="lazy"><span class="cname">${esc(r.name)}</span></span>${r.finish !== 'nonfoil' ? ` <span class="muted">✦ ${FINISH_PT[r.finish] || esc(r.finish)}</span>` : ''}${rlHtml(r.reserved)}
           <input class="tname" data-tn="${r.id}" value="${esc(r.typed_name || '')}" placeholder="+ nome em português" title="Nome como você conhece a carta"></td>
         <td class="c-lang">${langSelect(r.lang, `data-lang="${r.id}"`)}</td>
         <td class="c-color" style="white-space:nowrap">${isPk ? `<span class="cor" style="margin:0">${esc(r.type_line || '—')}</span>` : r.colors == null ? '<span class="muted">—</span>' : manaHtml(r.mana_cost) + `<span class="cor">${colorLabel(r.colors, r.type_line)}</span>`}</td>
@@ -1952,6 +1952,25 @@ const PKM_TYPE = { Fire: 'Fogo', Water: 'Água', Grass: 'Planta', Lightning: 'El
 const PKM_CAT = { Pokemon: 'Pokémon', Trainer: 'Treinador', Energy: 'Energia' };
 const pkmTypeLine = c => [PKM_CAT[c.category] || c.category, (c.types || []).map(t => PKM_TYPE[t] || t).join('/'), c.trainerType || c.energyType || ''].filter(Boolean).join(' · ');
 const pkmImg = (base, q = 'low') => base ? `${base}/${q}.webp` : '';
+// Imagens de Pokémon: o CDN do TCGdex (assets.tcgdex.net) às vezes fica fora do ar ou não tem a carta.
+// Cada <img> leva uma lista de alternativas (data-alts) e, por último, o id da carta (data-pkimg),
+// usado para buscar a imagem oficial no CDN do TCGplayer.
+const tcgpImg = (c, size = 'in_1000x1000') => { const pid = Object.values(c?.pricing?.tcgplayer || {}).find(v => v?.productId)?.productId; return pid ? `https://tcgplayer-cdn.tcgplayer.com/product/${pid}_${size}.jpg` : ''; };
+const pkSwapLang = u => u.replace(/assets\.tcgdex\.net\/(pt|en)\//, (m, l) => `assets.tcgdex.net/${l === 'pt' ? 'en' : 'pt'}/`);
+const pkImgAttrs = (srcs, pkid = '') => { const l = [...new Set(srcs.filter(Boolean))]; return `src="${esc(l[0] || '')}" data-alts="${esc(l.slice(1).join('|'))}"${pkid ? ` data-pkimg="${esc(pkid)}"` : ''} onerror="imgAlt(this)"`; };
+const pkImgSet = new Map();
+window.imgAlt = async el => {
+  const alts = (el.dataset.alts || '').split('|').filter(Boolean);
+  if (alts.length) { el.dataset.alts = alts.slice(1).join('|'); el.src = alts[0]; return; }
+  const id = el.dataset.pkimg;
+  if (id) {
+    el.removeAttribute('data-pkimg');
+    if (!pkImgSet.has(id)) pkImgSet.set(id, pkDetail(id, 'en').then(c => tcgpImg(c, el.classList.contains('thumb') ? '200w' : 'in_1000x1000')));
+    const u = await pkImgSet.get(id);
+    if (u && u !== el.src) { el.src = u; return; }
+  }
+  el.onerror = null; el.style.visibility = 'hidden';
+};
 const pkmSymbol = imageUrl => { const m = String(imageUrl || '').match(/assets\.tcgdex\.net\/[^/]+\/([^/]+)\/([^/]+)\//); return m ? `https://assets.tcgdex.net/univ/${m[1]}/${m[2]}/symbol.png` : ''; };
 const pkmSetIcon = url => url ? `<img class="seticon pk" src="${esc(url)}" alt="" loading="lazy" onerror="this.style.display='none'">` : '';
 const PKM_TCG = {
@@ -2074,7 +2093,7 @@ function pkCardHtml(p) {
   const rar = d ? pkmRar(d.rarity) : null;
   return `<div class="pcard${owned ? ' owned' : ''}" data-pk="${esc(p.id)}">
     <div class="pview" data-pkdet="${esc(p.id)}" title="Ver detalhes">
-      ${imgBase ? `<img src="${esc(pkmImg(imgBase))}" alt="" loading="lazy">` : `<div class="noimg">sem imagem</div>`}
+      ${imgBase ? `<img ${pkImgAttrs([pkmImg(imgBase), pkSwapLang(pkmImg(imgBase)), tcgpImg(d, '400w')], p.id)} alt="" loading="lazy">` : `<div class="noimg">sem imagem</div>`}
       ${owned ? `<span class="tagc">${owned}× na coleção</span>` : ''}
       ${lang !== 'en' ? `<span class="tagl">${esc(lang.toUpperCase())}</span>` : ''}
       <div class="pn">${pkmSetIcon(imgBase ? pkmSymbol(imgBase) : '')}${esc(p.setName)} <span class="bry">${pkYear(p) || '?'}</span></div>
@@ -2167,7 +2186,7 @@ async function pkOpenDetails(id, row = null) {
     const TP_PT = { normal: 'Normal', holofoil: 'Holo', 'reverse-holofoil': 'Reverse holo', '1st-edition-holofoil': '1ª edição holo', '1st-edition-normal': '1ª edição', unlimited: 'Ilimitada', 'unlimited-holofoil': 'Ilimitada holo' };
     $('#detBox').innerHTML = `<button class="dclose" id="detX" aria-label="Fechar">×</button>
       <div class="dgrid">
-        <div class="dimg">${imgBase ? `<img src="${esc(pkmImg(imgBase, 'high'))}" alt="${esc(c.name)}">` : '<p class="muted">sem imagem</p>'}</div>
+        <div class="dimg"><img ${pkImgAttrs([imgBase && pkmImg(imgBase, 'high'), imgBase && pkSwapLang(pkmImg(imgBase, 'high')), tcgpImg(d || c), imgBase && pkmImg(imgBase)], id)} alt="${esc(c.name)}"></div>
         <div>
           <h2>${esc(ptD && lang === 'pt' ? ptD.name : c.name)} ${lang !== 'en' ? langTag(lang) : ''}</h2>
           ${ptD && ptD.name !== (d || {}).name && d ? `<div class="muted">${esc(d.name)}</div>` : ''}
@@ -2420,7 +2439,7 @@ function renderPhotos() {
 const confirmDel = b => b.status === 'done' || b.status === 'error' || window.confirm('Excluir esta foto? As cartas ainda não cadastradas dela serão perdidas.');
 
 /* ================= Versão do app: avisa quando há versão nova publicada ================= */
-const APP_VERSION = '2026-11-18.8';
+const APP_VERSION = '2026-12-16.1';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text();
