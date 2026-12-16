@@ -319,9 +319,9 @@
     .ftoggle .fcount{font-weight:400;font-size:12px;color:var(--muted)}
     .ftoggle .fbadge{background:var(--accent);color:var(--ink);border-radius:10px;padding:1px 7px;font-size:11px;margin-left:6px}
     .cfilters.fclosed > :not(.collq){display:none !important}
-    .msort.fclosed,.vhwrap.fclosed{display:none !important}
+    .vhwrap.fclosed{display:none !important}
     .only-m{display:inline}
-    .msort{display:flex;gap:8px;align-items:flex-end;margin-top:14px}
+    .msort{display:flex;gap:8px;align-items:flex-end;margin:0 0 10px}
     .msort label{flex:1;display:flex;flex-direction:column;gap:3px;font-size:12px}
     .msort select{width:100%}
     /* tabela da coleção vira lista de cartões */
@@ -1604,16 +1604,16 @@ let collSort = { key: 'total', dir: -1 };
 let collComposing = false, collSearchTimer = null;
 const RARITY_ORDER = { mythic: 6, rare: 5, special: 4, bonus: 3, uncommon: 2, common: 1 };
 const COLL_COLS = [
-  { key: 'qty', label: 'Qtd', get: o => o.r.quantity, num: true },
-  { key: 'name', label: 'Carta', get: o => o.r.name },
+  { key: 'qty', label: 'Qtd', mlabel: 'Quantidade', get: o => o.r.quantity, num: true },
+  { key: 'name', label: 'Carta', mlabel: 'Nome da carta', get: o => o.r.name },
   { key: 'lang', label: 'Idioma', get: o => LANG_PT[o.r.lang] || o.r.lang },
   { key: 'color', label: 'Cor', get: o => o.r.colors == null ? null : colorKey(o.r.colors) * 100 + (num(o.r.cmc) || 0), num: true },
   { key: 'rarity', label: 'Raridade', get: o => RARITY_ORDER[o.r.rarity] ?? null, num: true },
   { key: 'year', label: 'Ano', get: o => yearOf(o.r), num: true },
   { key: 'set', label: 'Edição', get: o => (o.r.set_name || '') + ' ' + String(o.r.collector_number || '').padStart(6, '0') },
-  { key: 'unit', label: 'Unit.', get: o => typeof o.u === 'number' ? o.u : o.ub, num: true, cls: 'num' },
-  { key: 'unitbrl', label: 'Unit. R$', get: o => o.ub, num: true, cls: 'num' },
-  { key: 'total', label: 'Total R$', get: o => o.tb, num: true, cls: 'num' },
+  { key: 'unit', label: 'Unit.', mlabel: 'Preço unitário (moeda base)', get: o => typeof o.u === 'number' ? o.u : o.ub, num: true, cls: 'num' },
+  { key: 'unitbrl', label: 'Unit. R$', mlabel: 'Preço unitário em R$', get: o => o.ub, num: true, cls: 'num' },
+  { key: 'total', label: 'Total R$', mlabel: 'Total em R$', get: o => o.tb, num: true, cls: 'num' },
 ];
 function collComparator() {
   const col = COLL_COLS.find(c => c.key === collSort.key) || COLL_COLS.find(c => c.key === 'total');
@@ -1665,6 +1665,9 @@ function renderColl() {
   const fc = collFOpen ? '' : ' fclosed';
   out.innerHTML = `
     <button class="ftoggle only-m" id="collFToggle" aria-expanded="${collFOpen}"><span>${collFOpen ? '▾' : '▸'} Filtros e opções${nAct ? `<span class="fbadge">${nAct}</span>` : ''}</span><span class="fcount">${collFOpen ? 'recolher' : 'mostrar'}</span></button>
+    <div class="only-m msort"><label class="muted">Ordenar por
+      <select id="collSortM">${COLL_COLS.filter(c => !(isPk && c.key === 'color')).map(c => `<option value="${c.key}" ${collSort.key === c.key ? 'selected' : ''}>${c.mlabel || c.label}</option>`).join('')}</select></label>
+      <button class="ghost" id="collDirM" title="Inverter ordem">${collSort.dir > 0 ? '▲ crescente' : '▼ decrescente'}</button></div>
     <div class="row cfilters${fc}" style="margin-top:0">
       <label class="muted">Base de preço:
         <select id="collBasis"><option value="best" ${cur === 'best' ? 'selected' : ''}>${isPk ? 'Melhor disponível (TCGplayer → Cardmarket)' : 'Melhor disponível (CardTrader no idioma → TCGplayer)'}</option><option value="usd" ${cur === 'usd' ? 'selected' : ''}>USD · TCGplayer</option><option value="eur" ${cur === 'eur' ? 'selected' : ''}>EUR · Cardmarket</option></select>
@@ -1694,9 +1697,6 @@ function renderColl() {
       ${vhOpen ? `<div id="vhBox" style="margin-top:8px">${valueHistHtml()}</div>` : ''}
     </div>
     ${noPrice ? `<div class="warn">${noPrice} item(ns) sem preço nessa base.</div>` : ''}
-    <div class="only-m msort${fc}"><label class="muted">Ordenar por
-      <select id="collSortM">${COLL_COLS.map(c => `<option value="${c.key}" ${collSort.key === c.key ? 'selected' : ''}>${c.label}</option>`).join('')}</select></label>
-      <button class="ghost" id="collDirM" title="Inverter ordem">${collSort.dir > 0 ? '▲ crescente' : '▼ decrescente'}</button></div>
     <table class="ctable">
       ${collHeaderHtml()}
       ${rows.length ? '' : '<tr><td colspan="11" class="muted" style="padding:18px 10px">Nenhuma carta encontrada com esses filtros.</td></tr>'}
@@ -2450,7 +2450,7 @@ function renderPhotos() {
 const confirmDel = b => b.status === 'done' || b.status === 'error' || window.confirm('Excluir esta foto? As cartas ainda não cadastradas dela serão perdidas.');
 
 /* ================= Versão do app: avisa quando há versão nova publicada ================= */
-const APP_VERSION = '2026-12-16.2';
+const APP_VERSION = '2026-12-16.3';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text();
