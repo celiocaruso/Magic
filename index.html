@@ -471,6 +471,7 @@
         <svg id="eyeShut" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-7 0-11-7-11-7a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
       </button>
     </div>
+    <button class="link" id="authForgot" style="align-self:flex-start;margin:-2px 0 4px;font-size:13px">Esqueci minha senha</button>
     <div class="warn" id="authErr"></div>
     <div class="row">
       <button class="link" id="authSwitch">Não tenho conta — criar</button>
@@ -739,12 +740,21 @@ function renderUser() {
 function openAuth() {
   $('#authErr').textContent = ''; setPwVisible(false); $('#authModal').classList.add('open'); $('#authEmail').focus();
 }
+// modos: in (entrar), up (criar conta), forgot (pedir link de nova senha), reset (definir nova senha após o link)
 function setAuthMode(m) {
   authMode = m;
-  $('#authTitle').textContent = m === 'in' ? 'Entrar' : 'Criar conta';
-  $('#authGo').textContent = m === 'in' ? 'Entrar' : 'Criar conta';
-  $('#authSwitch').textContent = m === 'in' ? 'Não tenho conta — criar' : 'Já tenho conta — entrar';
+  const T = { in: ['Entrar', 'Entrar', 'Entre para guardar sua coleção.'], up: ['Criar conta', 'Criar conta', 'Entre para guardar sua coleção.'],
+    forgot: ['Recuperar senha', 'Enviar link', 'Informe seu e-mail. Enviaremos um link para você criar uma nova senha.'],
+    reset: ['Nova senha', 'Salvar nova senha', 'Digite a nova senha para a sua conta.'] }[m];
+  $('#authTitle').textContent = T[0]; $('#authGo').textContent = T[1]; $('#authHint').textContent = T[2];
+  $('#authSwitch').textContent = m === 'up' ? 'Já tenho conta — entrar' : m === 'in' ? 'Não tenho conta — criar' : 'Voltar para entrar';
+  $('#authSwitch').style.display = m === 'reset' ? 'none' : '';
+  $('#authForgot').style.display = m === 'in' ? '' : 'none';
+  $('#authEmail').style.display = m === 'reset' ? 'none' : '';
+  $('.pwwrap').style.display = m === 'forgot' ? 'none' : '';
+  $('#authPass').placeholder = m === 'reset' ? 'nova senha (mín. 6 caracteres)' : 'senha (mín. 6 caracteres)';
   $('#authPass').autocomplete = m === 'in' ? 'current-password' : 'new-password';
+  $('#authErr').textContent = ''; $('#authErr').style.color = '';
 }
 function setPwVisible(v) {
   $('#authPass').type = v ? 'text' : 'password';
@@ -754,11 +764,32 @@ function setPwVisible(v) {
 }
 $('#authEye').onclick = () => { setPwVisible($('#authPass').type === 'password'); $('#authPass').focus(); };
 $('#authSwitch').onclick = () => setAuthMode(authMode === 'in' ? 'up' : 'in');
-$('#authCancel').onclick = () => { $('#authModal').classList.remove('open'); setPwVisible(false); };
+$('#authForgot').onclick = () => { setAuthMode('forgot'); $('#authEmail').focus(); };
+$('#authEmail').addEventListener('keydown', e => { if (e.key === 'Enter' && authMode === 'forgot') $('#authGo').click(); });
+$('#authCancel').onclick = () => { $('#authModal').classList.remove('open'); setPwVisible(false); if (authMode !== 'in' && authMode !== 'up') setAuthMode('in'); };
 $('#authPass').addEventListener('keydown', e => { if (e.key === 'Enter') $('#authGo').click(); });
 $('#authGo').onclick = async () => {
   const email = $('#authEmail').value.trim(), password = $('#authPass').value;
-  $('#authErr').textContent = '';
+  $('#authErr').textContent = ''; $('#authErr').style.color = '';
+  const okMsg = t => { $('#authErr').style.color = 'var(--ok)'; $('#authErr').textContent = t; };
+  if (authMode === 'forgot') {
+    if (!/^\S+@\S+\.\S+$/.test(email)) { $('#authErr').textContent = 'Informe um e-mail válido.'; return; }
+    $('#authGo').disabled = true;
+    const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    $('#authGo').disabled = false;
+    if (error) { $('#authErr').textContent = /rate|seconds/i.test(error.message) ? 'Aguarde um pouco antes de pedir outro link.' : error.message; return; }
+    okMsg('Se existir uma conta com esse e-mail, enviamos um link para criar uma nova senha. Confira sua caixa de entrada (e o spam).');
+    return;
+  }
+  if (authMode === 'reset') {
+    if (password.length < 6) { $('#authErr').textContent = 'A nova senha precisa ter 6+ caracteres.'; return; }
+    $('#authGo').disabled = true;
+    const { error } = await db.auth.updateUser({ password });
+    $('#authGo').disabled = false;
+    if (error) { $('#authErr').textContent = /different/i.test(error.message) ? 'A nova senha precisa ser diferente da anterior.' : error.message; return; }
+    $('#authModal').classList.remove('open'); setPwVisible(false); setAuthMode('in'); toast('Senha alterada! Você já está conectado.');
+    return;
+  }
   if (!email || password.length < 6) { $('#authErr').textContent = 'Informe e-mail e senha com 6+ caracteres.'; return; }
   $('#authGo').disabled = true;
   try {
@@ -780,6 +811,7 @@ $('#authGo').onclick = async () => {
 };
 if (db) {
   db.auth.onAuthStateChange((_ev, session) => {
+    if (_ev === 'PASSWORD_RECOVERY') { setAuthMode('reset'); setPwVisible(false); $('#authPass').value = ''; $('#authModal').classList.add('open'); setTimeout(() => $('#authPass').focus(), 50); }
     const was = user?.id;
     user = session?.user || null;
     renderUser();
@@ -2459,7 +2491,7 @@ function renderPhotos() {
 const confirmDel = b => b.status === 'done' || b.status === 'error' || window.confirm('Excluir esta foto? As cartas ainda não cadastradas dela serão perdidas.');
 
 /* ================= Versão do app: avisa quando há versão nova publicada ================= */
-const APP_VERSION = '2026-12-16.5';
+const APP_VERSION = '2026-12-16.6';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text();
