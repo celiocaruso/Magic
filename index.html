@@ -319,7 +319,10 @@
     .ftoggle .fcount{font-weight:400;font-size:12px;color:var(--muted)}
     .ftoggle .fbadge{background:var(--accent);color:var(--ink);border-radius:10px;padding:1px 7px;font-size:11px;margin-left:6px}
     .cfilters.fclosed > :not(.collq){display:none !important}
-    .vhwrap.fclosed{display:none !important}
+    .vhwrap.fclosed,.msort.sclosed{display:none !important}
+    .mtoggles{display:flex !important;gap:8px;margin:0 0 8px}
+    .mtoggles .ftoggle{flex:1;min-width:0;margin:0}
+    .mtoggles .ftoggle .fcount{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
     .only-m{display:inline}
     .msort{display:flex;gap:8px;align-items:flex-end;margin:0 0 10px}
     .msort label{flex:1;display:flex;flex-direction:column;gap:3px;font-size:12px}
@@ -1664,8 +1667,11 @@ function renderColl() {
   const nAct = [collSet, collLang, collRarity, collColor].filter(Boolean).length + (collBasis !== 'best' ? 1 : 0);
   const fc = collFOpen ? '' : ' fclosed';
   out.innerHTML = `
-    <button class="ftoggle only-m" id="collFToggle" aria-expanded="${collFOpen}"><span>${collFOpen ? '▾' : '▸'} Filtros e opções${nAct ? `<span class="fbadge">${nAct}</span>` : ''}</span><span class="fcount">${collFOpen ? 'recolher' : 'mostrar'}</span></button>
-    <div class="only-m msort"><label class="muted">Ordenar por
+    <div class="only-m mtoggles">
+    <button class="ftoggle" id="collFToggle" aria-expanded="${collFOpen}"><span>${collFOpen ? '▾' : '▸'} Filtros${nAct ? `<span class="fbadge">${nAct}</span>` : ''}</span></button>
+    <button class="ftoggle" id="collSToggle" aria-expanded="${collSOpen}"><span>${collSOpen ? '▾' : '▸'} Ordenar</span><span class="fcount">${(COLL_COLS.find(c => c.key === collSort.key) || {}).mlabel || (COLL_COLS.find(c => c.key === collSort.key) || {}).label || ''} ${collSort.dir > 0 ? '▲' : '▼'}</span></button>
+    </div>
+    <div class="only-m msort${collSOpen ? '' : ' sclosed'}"><label class="muted">Ordenar por
       <select id="collSortM">${COLL_COLS.filter(c => !(isPk && c.key === 'color')).map(c => `<option value="${c.key}" ${collSort.key === c.key ? 'selected' : ''}>${c.mlabel || c.label}</option>`).join('')}</select></label>
       <button class="ghost" id="collDirM" title="Inverter ordem">${collSort.dir > 0 ? '▲ crescente' : '▼ decrescente'}</button></div>
     <div class="row cfilters${fc}" style="margin-top:0">
@@ -1712,6 +1718,7 @@ function renderColl() {
         <td class="c-unit num muted" style="white-space:nowrap">${cur === 'best' ? (u || '—') + srcTag(b) : fo(u)}</td><td class="c-unitbrl num"><span class="only-m muted">unit. </span>${fBRL(ub)}</td><td class="c-total num brl">${fBRL(tb)}</td>
         <td class="c-rm"><button class="link" data-rm="${r.id}">remover</button></td></tr>`).join('')}
     </table>`;
+  $('#collSToggle').onclick = () => { collSOpen = !collSOpen; try { localStorage.setItem('magic.collSOpen', collSOpen ? '1' : '0'); } catch {} renderColl(); };
   $('#collFToggle').onclick = () => { collFOpen = !collFOpen; try { localStorage.setItem('magic.collFOpen', collFOpen ? '1' : '0'); } catch {} renderColl(); };
   $('#collBasis').onchange = e => { collBasis = e.target.value; renderColl(); };
   $('#collSortM').onchange = e => { collSort = { key: e.target.value, dir: ['name', 'lang', 'set'].includes(e.target.value) ? 1 : -1 }; renderColl(); };
@@ -1801,6 +1808,7 @@ async function saveValueToday() {
     { onConflict: 'user_id,captured_on' });
 }
 let valueHist = null;
+let collSOpen = (() => { try { return localStorage.getItem('magic.collSOpen') === '1'; } catch { return false; } })();
 let collFOpen = (() => { try { return localStorage.getItem('magic.collFOpen') === '1'; } catch { return false; } })();
 let vhOpen = (() => { try { return localStorage.getItem('magic.vhOpen') === '1'; } catch { return false; } })();
 async function loadValueHistory() {
@@ -2450,7 +2458,7 @@ function renderPhotos() {
 const confirmDel = b => b.status === 'done' || b.status === 'error' || window.confirm('Excluir esta foto? As cartas ainda não cadastradas dela serão perdidas.');
 
 /* ================= Versão do app: avisa quando há versão nova publicada ================= */
-const APP_VERSION = '2026-12-16.3';
+const APP_VERSION = '2026-12-16.4';
 async function checkVersion() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text();
